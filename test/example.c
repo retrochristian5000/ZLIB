@@ -11,6 +11,7 @@
 
 #include "zlib.h"
 #include <stdio.h>
+#include <limits.h>
 
 #ifdef STDC
 #  include <string.h>
@@ -490,6 +491,86 @@ static void test_dict_inflate(Byte *compr, uLong comprLen, Byte *uncompr,
     }
 }
 
+#if MAX_MEM_LEVEL >= 9 && MAX_WBITS >= 12 && UINT_MAX >= 2097664UL
+/* Exercise the raw DEFLATE profile used for QCOW2 compressed clusters. */
+static void test_raw_cluster(uInt size) {
+    Byte *src, *packed, *out;
+    uInt i, len, padded;
+    int err;
+    z_stream strm;
+
+    src = (Byte *)malloc(size);
+    packed = (Byte *)malloc(size + 512);
+    out = (Byte *)malloc(size + 1);
+    if (src == Z_NULL || packed == Z_NULL || out == Z_NULL) {
+        fprintf(stderr, "raw cluster allocation failed\n");
+        exit(1);
+    }
+    for (i = 0; i < size; i++)
+        src[i] = (Byte)((i % 251) ^ ((i / 4096) & 3));
+
+    memset(&strm, 0, sizeof(strm));
+    strm.zalloc = zalloc;
+    strm.zfree = zfree;
+    err = deflateInit2(&strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED,
+                       -12, 9, Z_DEFAULT_STRATEGY);
+    if (err != Z_OK)
+        goto fail;
+    strm.next_in = src;
+    strm.avail_in = size;
+    strm.next_out = packed;
+    strm.avail_out = 1;
+    err = deflate(&strm, Z_FINISH);
+    if (err != Z_OK || strm.avail_out != 0)
+        goto fail;
+    err = deflateReset(&strm);
+    if (err != Z_OK)
+        goto fail;
+    strm.next_in = src;
+    strm.avail_in = size;
+    strm.next_out = packed;
+    strm.avail_out = size - 1;
+    err = deflate(&strm, Z_FINISH);
+    if (err != Z_STREAM_END || strm.avail_in != 0)
+        goto fail;
+    len = (uInt)strm.total_out;
+    err = deflateEnd(&strm);
+    if (err != Z_OK)
+        goto fail;
+
+    /* Compressed input length is known only to sector precision. */
+    padded = (len + 511) & ~(uInt)511;
+    memset(packed + len, 0xa5, padded - len);
+    memset(&strm, 0, sizeof(strm));
+    strm.zalloc = zalloc;
+    strm.zfree = zfree;
+    err = inflateInit2(&strm, -12);
+    if (err != Z_OK)
+        goto fail;
+    strm.next_in = packed;
+    strm.avail_in = padded;
+    strm.next_out = out;
+    strm.avail_out = size;
+    out[size] = 0x5a;
+    err = inflate(&strm, Z_FINISH);
+    if (err != Z_STREAM_END || strm.avail_out != 0 ||
+        strm.total_in != len || memcmp(src, out, size) || out[size] != 0x5a)
+        goto fail;
+    err = inflateEnd(&strm);
+    if (err != Z_OK)
+        goto fail;
+    free(src);
+    free(packed);
+    free(out);
+    return;
+
+fail:
+    fprintf(stderr, "raw cluster test failed (%lu bytes, zlib status %d)\n",
+            (unsigned long)size, err);
+    exit(1);
+}
+#endif
+
 /* ===========================================================================
  * Usage:  example [output.gz  [input.gz]]
  */
@@ -544,6 +625,14 @@ int main(int argc, char *argv[]) {
 
     test_dict_deflate(compr, comprLen);
     test_dict_inflate(compr, comprLen, uncompr, uncomprLen);
+
+#if MAX_MEM_LEVEL >= 9 && MAX_WBITS >= 12 && UINT_MAX >= 2097664UL
+    test_raw_cluster(512);
+    test_raw_cluster(4096);
+    test_raw_cluster(65536);
+    test_raw_cluster(2097152);
+    printf("raw cluster tests passed\n");
+#endif
 
     free(compr);
     free(uncompr);
