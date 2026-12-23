@@ -142,14 +142,12 @@ jobs:
         printf 'int stale_zlib_member(void) { return 42; }\n' > obsolete.c
         ${{ matrix.compiler }} -c obsolete.c -o obsolete.o
         ar r libz.a obsolete.o
-        touch inflate.o
-        make libz.a
+        make -W inflate.o libz.a
         if ar t libz.a | grep -Fx obsolete.o; then exit 1; fi
         cp libz.a expected.a
-        touch inflate.o
-        if make RANLIB=false libz.a; then exit 1; fi
+        if make -W inflate.o RANLIB=false libz.a; then exit 1; fi
         cmp libz.a expected.a
-        make libz.a
+        make -W inflate.o libz.a
         rm -f obsolete.c obsolete.o expected.a
       working-directory: ${{ matrix.build-dir }}
 
