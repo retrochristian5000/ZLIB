@@ -59,8 +59,12 @@ ARFLAGS=${ARFLAGS-"rc"}
 if "${CROSS_PREFIX}ranlib" --version >/dev/null 2>/dev/null || test $? -lt 126; then
     RANLIB=${RANLIB-"${CROSS_PREFIX}ranlib"}
     test -n "${CROSS_PREFIX}" && echo Using ${RANLIB} | tee -a configure.log
-else
+elif ranlib --version >/dev/null 2>/dev/null || test $? -lt 126; then
     RANLIB=${RANLIB-"ranlib"}
+else
+    # Some archivers generate an index themselves; leave explicit overrides
+    # intact and skip the separate indexing command when none is available.
+    RANLIB=${RANLIB-":"}
 fi
 if "${CROSS_PREFIX}nm" --version >/dev/null 2>/dev/null || test $? -lt 126; then
     NM=${NM-"${CROSS_PREFIX}nm"}

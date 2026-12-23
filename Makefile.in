@@ -126,9 +126,13 @@ cover: infcover
 	${QEMU_RUN} ./infcover
 	${GCOV} ${LLVM_GCOV_FLAG} inf*.c -o ./infcover.gcda
 
-libz.a: $(OBJS)
-	$(AR) $(ARFLAGS) $@ $(OBJS)
-	-@ ($(RANLIB) $@ || true) >/dev/null 2>&1
+# Build a fresh archive: updating an existing archive retains members
+# removed from OBJS. Publish it only after the archiver and index succeed.
+libz.a: $(OBJS) Makefile
+	rm -f $@.tmp.a
+	$(AR) $(ARFLAGS) $@.tmp.a $(OBJS)
+	@if test -n "$(RANLIB)"; then $(RANLIB) $@.tmp.a; fi
+	mv -f $@.tmp.a $@
 
 match.o: match.S
 	$(CPP) match.S > _match.s
