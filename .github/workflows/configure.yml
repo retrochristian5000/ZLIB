@@ -18,8 +18,8 @@ jobs:
             os: ubuntu-latest
             compiler: gcc
             configure-args: --warn
-            build-dir: ../build
-            src-dir: ../zlib
+            build-dir: build-osb
+            src-dir: ..
 
           - name: Ubuntu GCC ARM SF
             os: ubuntu-latest
@@ -137,7 +137,7 @@ jobs:
         QEMU_RUN: ${{ matrix.qemu-run }}
 
     - name: Verify static archive replacement and indexing failure
-      if: matrix.name == 'Ubuntu GCC' || matrix.name == 'macOS Clang'
+      if: matrix.name == 'Ubuntu GCC' || matrix.name == 'Ubuntu GCC OSB' || matrix.name == 'macOS Clang'
       run: |
         printf 'int stale_zlib_member(void) { return 42; }\n' > obsolete.c
         ${{ matrix.compiler }} -c obsolete.c -o obsolete.o
